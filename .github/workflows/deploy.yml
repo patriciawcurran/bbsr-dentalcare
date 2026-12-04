@@ -17,12 +17,17 @@ jobs:
           python-version: '3.11'
       - name: Build website
         run: python build.py
-      - name: Find Netlify site ID
+      - name: Find or create Netlify site
         run: |
-          SITE_ID=$(curl -fsS -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites?per_page=100" | jq -r '[.[] | select(.name == "bbsr-dentalcare")][0].id // empty')
-          if [ -z "$SITE_ID" ]; then echo "Netlify site bbsr-dentalcare not found"; exit 1; fi
+          SITES=$(curl -fsS -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" "https://api.netlify.com/api/v1/sites?per_page=100")
+          SITE_ID=$(echo "$SITES" | jq -r '[.[] | select(.name == "bbsr-dentalcare")][0].id // empty')
+          if [ -z "$SITE_ID" ]; then
+            echo "Creating Netlify site..."
+            SITE_ID=$(curl -fsS -X POST -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" -H "Content-Type: application/json" -d '{"name":"bbsr-dentalcare"}' https://api.netlify.com/api/v1/sites | jq -r '.id // empty')
+          fi
+          if [ -z "$SITE_ID" ]; then echo "Could not find or create Netlify site"; exit 1; fi
           echo "NETLIFY_SITE_ID=$SITE_ID" >> "$GITHUB_ENV"
-          echo "Netlify site found."
+          echo "Netlify site is ready."
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
       - name: Deploy to Netlify
